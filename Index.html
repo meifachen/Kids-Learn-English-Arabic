@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>儿童阿拉伯语英语学习应用 | Kids Arabic & English Learning App</title>
+    <meta name="description" content="儿童友好的阿拉伯语和英语学习应用 - 互动游戏、发音练习和生动图片">
+    <meta name="theme-color" content="#8b5cf6">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+        .bounce {
+            animation: bounce 0.5s ease-in-out;
+        }
+        .pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        /* 添加阿拉伯语字体支持 */
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap');
+        .arabic-text {
+            font-family: 'Noto Naskh Arabic', serif;
+        }
+        .option-correct {
+            background: linear-gradient(to right, #10b981, #34d399) !important;
+            color: white !important;
+            border-color: #059669 !important;
+        }
+        .option-incorrect {
+            background: linear-gradient(to right, #ef4444, #f87171) !important;
+            color: white !important;
+            border-color: #dc2626 !important;
+        }
+        .option-selected {
+            border-width: 3px !important;
+            border-color: #3b82f6 !important;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.3);
+        }
+        .progress-bar {
+            height: 8px;
+            background-color: #e5e7eb;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(to right, #8b5cf6, #ec4899);
+            transition: width 0.5s ease-in-out;
+        }
+        .word-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .word-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+        }
+        .image-container {
+            width: 100%;
+            height: 120px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+        .word-image {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+        .story-container {
+            max-height: 400px;
+            overflow-y: auto;
+            line-height: 1.8;
+            padding: 15px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.8);
+        }
+        .story-text {
+            margin-bottom: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            background: white;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .language-tab {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .language-tab.active {
+            background: linear-gradient(to right, #8b5cf6, #ec4899);
+            color: white;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="root"></div>
+
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        function ArabicEnglishApp() {
+            const [page, setPage] = useState('home');
+            const [set, setSet] = useState(0);
+            const [sel, setSel] = useState(null);
+            const [score, setScore] = useState(0);
+            const [gameMode, setGameMode] = useState('menu'); // 'menu', 'playing', 'results'
+            const [gameQuestions, setGameQuestions] = useState([]);
+            const [currentQuestion, setCurrentQuestion] = useState(0);
+            const [selectedAnswer, setSelectedAnswer] = useState(null);
+            const [showResult, setShowResult] = useState(false);
+            const [correctAnswers, setCorrectAnswers] = useState(0);
+            const [gameType, setGameType] = useState('chinese-to-arabic');
+            const [isLoading, setIsLoading] = useState(false);
+            const [voicesLoaded, setVoicesLoaded] = useState(false);
+            const [currentStory, setCurrentStory] = useState(0);
+            const [storyLanguage, setStoryLanguage] = useState('chinese'); // 'chinese', 'arabic', 'english'
+            
+            // 为每个单词添加图片URL
+            const words = [
+                [
+                    { ch: '你好', py: 'nǐ hǎo', ar: 'مرحبا', arp: 'marhaban', en: 'Hello', img: 'https://img.icons8.com/color/96/000000/hello.png' },
+                    { ch: '谢谢', py: 'xiè xiè', ar: 'شكرا', arp: 'shukran', en: 'Thank you', img: 'https://img.icons8.com/color/96/000000/thank-you.png' },
+                    { ch: '再见', py: 'zài jiàn', ar: 'وداعا', arp: 'wadaeaan', en: 'Goodbye', img: 'https://img.icons8.com/color/96/000000/bye.png' },
+                    { ch: '是的', py: 'shì de', ar: 'نعم', arp: 'naam', en: 'Yes', img: 'https://img.icons8.com/color/96/000000/ok.png' },
+                    { ch: '不是', py: 'bù shì', ar: 'لا', arp: 'la', en: 'No', img: 'https://img.icons8.com/color/96/000000/cancel.png' }
+                ],
+                [
+                    { ch: '请', py: 'qǐng', ar: 'من فضلك', arp: 'min fadlik', en: 'Please', img: 'https://img.icons8.com/color/96/000000/please.png' },
+                    { ch: '对不起', py: 'duì bu qǐ', ar: 'آسف', arp: 'aasif', en: 'Sorry', img: 'https://img.icons8.com/color/96/000000/sorry.png' },
+                    { ch: '不客气', py: 'bù kè qì', ar: 'عفوا', arp: 'afwan', en: 'You\'re welcome', img: 'https://img.icons8.com/color/96/000000/welcome.png' },
+                    { ch: '早上好', py: 'zǎo shang hǎo', ar: 'صباح الخير', arp: 'sabah al-khayr', en: 'Good morning', img: 'https://img.icons8.com/color/96/000000/sunrise.png' },
+                    { ch: '晚安', py: 'wǎn ān', ar: 'تصبح على خير', arp: 'tusbih ealaa khayr', en: 'Good night', img: 'https://img.icons8.com/color/96/000000/night.png' }
+                ],
+                [
+                    { ch: '家人', py: 'jiā rén', ar: 'عائلة', arp: 'eayila', en: 'Family', img: 'https://img.icons8.com/color/96/000000/family.png' },
+                    { ch: '父亲', py: 'fù qīn', ar: 'أب', arp: 'ab', en: 'Father', img: 'https://img.icons8.com/color/96/000000/father.png' },
+                    { ch: '母亲', py: 'mǔ qīn', ar: 'أم', arp: 'umm', en: 'Mother', img: 'https://img.icons8.com/color/96/000000/mother.png' },
+                    { ch: '兄弟', py: 'xiōng dì', ar: 'أخ', arp: 'akh', en: 'Brother', img: 'https://img.icons8.com/color/96/000000/brother.png' },
+                    { ch: '姐妹', py: 'jiě mèi', ar: 'أخت', arp: 'ukht', en: 'Sister', img: 'https://img.icons8.com/color/96/000000/sister.png' }
+                ],
+                [
+                    { ch: '一', py: 'yī', ar: 'واحد', arp: 'wahid', en: 'One', img: 'https://img.icons8.com/color/96/000000/number-1.png' },
+                    { ch: '二', py: 'èr', ar: 'اثنان', arp: 'ithnan', en: 'Two', img: 'https://img.icons8.com/color/96/000000/number-2.png' },
+                    { ch: '三', py: 'sān', ar: 'ثلاثة', arp: 'thalatha', en: 'Three', img: 'https://img.icons8.com/color/96/000000/number-3.png' },
+                    { ch: '四', py: 'sì', ar: 'أربعة', arp: 'arbaea', en: 'Four', img: 'https://img.icons8.com/color/96/000000/number-4.png' },
+                    { ch: '五', py: 'wǔ', ar: 'خمسة', arp: 'khamsa', en: 'Five', img: 'https://img.icons8.com/color/96/000000/number-5.png' }
+                ],
+                [
+                    { ch: '六', py: 'liù', ar: 'ستة', arp: 'sitta', en: 'Six', img: 'https://img.icons8.com/color/96/000000/number-6.png' },
+                    { ch: '七', py: 'qī', ar: 'سبعة', arp: 'sabea', en: 'Seven', img: 'https://img.icons8.com/color/96/000000/number-7.png' },
+                    { ch: '八', py: 'bā', ar: 'ثمانية', arp: 'thamania', en: 'Eight', img: 'https://img.icons8.com/color/96/000000/number-8.png' },
+                    { ch: '九', py: 'jiǔ', ar: 'تسعة', arp: 'tisea', en: 'Nine', img: 'https://img.icons8.com/color/96/000000/number-9.png' },
+                    { ch: '十', py: 'shí', ar: 'عشرة', arp: 'eashara', en: 'Ten', img: 'https://img.icons8.com/color/96/000000/number-10.png' }
+                ],
+                [
+                    { ch: '食物', py: 'shí wù', ar: 'طعام', arp: 'taeam', en: 'Food', img: 'https://img.icons8.com/color/96/000000/food.png' },
+                    { ch: '水', py: 'shuǐ', ar: 'ماء', arp: 'ma\'', en: 'Water', img: 'https://img.icons8.com/color/96/000000/water.png' },
+                    { ch: '面包', py: 'miàn bāo', ar: 'خبز', arp: 'khubz', en: 'Bread', img: 'https://img.icons8.com/color/96/000000/bread.png' },
+                    { ch: '米饭', py: 'mǐ fàn', ar: 'أرز', arp: 'aruz', en: 'Rice', img: 'https://img.icons8.com/color/96/000000/rice-bowl.png' },
+                    { ch: '肉', py: 'ròu', ar: 'لحم', arp: 'lahm', en: 'Meat', img: 'https://img.icons8.com/color/96/000000/meat.png' }
+                ],
+                [
+                    { ch: '水果', py: 'shuǐ guǒ', ar: 'فاكهة', arp: 'fakiha', en: 'Fruit', img: 'https://img.icons8.com/color/96/000000/fruit.png' },
+                    { ch: '苹果', py: 'píng guǒ', ar: 'تفاحة', arp: 'tuffaha', en: 'Apple', img: 'https://img.icons8.com/color/96/000000/apple.png' },
+                    { ch: '香蕉', py: 'xiāng jiāo', ar: 'موز', arp: 'mawz', en: 'Banana', img: 'https://img.icons8.com/color/96/000000/banana.png' },
+                    { ch: '橙子', py: 'chéng zi', ar: 'برتقال', arp: 'burtuqal', en: 'Orange', img: 'https://img.icons8.com/color/96/000000/orange.png' },
+                    { ch: '葡萄', py: 'pú táo', ar: 'عنب', arp: 'einab', en: 'Grape', img: 'https://img.icons8.com/color/96/000000/grapes.png' }
+                ],
+                [
+                    { ch: '茶', py: 'chá', ar: 'شاي', arp: 'shay', en: 'Tea', img: 'https://img.icons8.com/color/96/000000/tea.png' },
+                    { ch: '咖啡', py: 'kā fēi', ar: 'قهوة', arp: 'qahwa', en: 'Coffee', img: 'https://img.icons8.com/color/96/000000/coffee.png' },
+                    { ch: '牛奶', py: 'niú nǎi', ar: 'حليب', arp: 'halib', en: 'Milk', img: 'https://img.icons8.com/color/96/000000/milk-bottle.png' },
+                    { ch: '果汁', py: 'guǒ zhī', ar: 'عصير', arp: 'easir', en: 'Juice', img: 'https://img.icons8.com/color/96/000000/juice.png' },
+                    { ch: '汤', py: 'tāng', ar: 'حساء', arp: 'hasaa\'', en: 'Soup', img: 'https://img.icons8.com/color/96/000000/soup-plate.png' }
+                ],
+                [
+                    { ch: '颜色', py: 'yán sè', ar: 'لون', arp: 'lawn', en: 'Color', img: 'https://img.icons8.com/color/96/000000/color-palette.png' },
+                    { ch: '红色', py: 'hóng sè', ar: 'أحمر', arp: 'ahmar', en: 'Red', img: 'https://img.icons8.com/color/96/000000/red.png' },
+                    { ch: '蓝色', py: 'lán sè', ar: 'أزرق', arp: 'azraq', en: 'Blue', img: 'https://img.icons8.com/color/96/000000/blue.png' },
+                    { ch: '绿色', py: 'lǜ sè', ar: 'أخضر', arp: 'akhdar', en: 'Green', img: 'https://img.icons8.com/color/96/000000/green.png' },
+                    { ch: '黄色', py: 'huáng sè', ar: 'أصفر', arp: 'asfar', en: 'Yellow', img: 'https://img.icons8.com/color/96/000000/yellow.png' }
+                ],
+                [
+                    { ch: '白色', py: 'bái sè', ar: 'أبيض', arp: 'abyad', en: 'White', img: 'https://img.icons8.com/color/96/000000/white.png' },
+                    { ch: '黑色', py: 'hēi sè', ar: 'أسود', arp: 'aswad', en: 'Black', img: 'https://img.icons8.com/color/96/000000/black.png' },
+                    { ch: '棕色', py: 'zōng sè', ar: 'بني', arp: 'bunni', en: 'Brown', img: 'https://img.icons8.com/color/96/000000/brown.png' },
+                    { ch: '粉色', py: 'fěn sè', ar: 'وردي', arp: 'wardi', en: 'Pink', img: 'https://img.icons8.com/color/96/000000/pink.png' },
+                    { ch: '橙色', py: 'chéng sè', ar: 'برتقالي', arp: 'burtuqali', en: 'Orange', img: 'https://img.icons8.com/color/96/000000/orange-color.png' }
+                ]
+            ];
+
+            // 修复的故事数据 - 使用正确的属性名
+            const stories = [
+                {
+                    title: {
+                        chinese: '小兔子的一天',
+                        arabic: 'يوم الأرنب الصغير',
+                        english: 'The Little Rabbit\'s Day'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/rabbit.png',
+                    content: {
+                        chinese: `从前有一只小兔子，它非常喜欢冒险。一天早上，小兔子醒来后，对妈妈说："妈妈，我今天要去森林探险！"妈妈微笑着说："要小心哦，记得在太阳下山前回家。"`,
+                        arabic: `كان هناك أرنب صغير يحب المغامرة كثيرًا. في صباح يوم من الأيام، استيقظ الأرنب الصغير وقال لأمه: "أمي، سأذهب في رحلة استكشافية إلى الغابة اليوم!" ابتسمت الأم وقالت: "كن حذرًا، وتذكر العودة إلى المنزل قبل غروب الشمس."`,
+                        english: `Once upon a time, there was a little rabbit who loved adventures very much. One morning, the little rabbit woke up and said to his mother, "Mom, I'm going to explore the forest today!" Mother smiled and said, "Be careful, and remember to come home before sunset."`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '彩虹朋友',
+                        arabic: 'أصدقاء قوس قزح',
+                        english: 'Rainbow Friends'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/rainbow.png',
+                    content: {
+                        chinese: `雨过天晴，天空中出现了美丽的彩虹。小猫咪看到了彩虹，非常兴奋地跑出去看。彩虹有七种颜色：红色、橙色、黄色、绿色、蓝色、靛蓝色和紫色。`,
+                        arabic: `بعد المطر، ظهر قوس قزح الجميل في السماء. رأى القط الصغير قوس قزح وركض بحماس لمشاهدته. لقوس قزح سبعة ألوان: الأحمر والبرتقالي والأصفر والأخضر والأزرق والنيلي والبنفسجي.`,
+                        english: `After the rain, a beautiful rainbow appeared in the sky. The little cat saw the rainbow and ran out excitedly to look at it. The rainbow has seven colors: red, orange, yellow, green, blue, indigo, and violet.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '海洋冒险',
+                        arabic: 'مغامرة المحيط',
+                        english: 'Ocean Adventure'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/whale.png',
+                    content: {
+                        chinese: `小海豚多多住在蓝色的大海里。它非常好奇，总是想探索海洋的每一个角落。一天，多多决定去深海探险。它游啊游，看到了五颜六色的珊瑚和闪闪发光的鱼儿。`,
+                        arabic: `عاشت دلفين صغير اسمه دو دو في البحر الأزرق. كان فضوليًا جدًا ودائمًا يريد استكشاف كل ركن من أركان المحيط. في أحد الأيام، قرر دو دو الذهاب في رحلة استكشافية إلى أعماق البحر. سبح وسبح، ورأى شعابًا مرجانية ملونة وأسماكًا لامعة.`,
+                        english: `A little dolphin named Dodo lived in the blue sea. He was very curious and always wanted to explore every corner of the ocean. One day, Dodo decided to go on an adventure to the deep sea. He swam and swam, seeing colorful corals and sparkling fish.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '聪明的小猴子',
+                        arabic: 'القرد الصغير الذكي',
+                        english: 'The Clever Little Monkey'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/monkey.png',
+                    content: {
+                        chinese: `森林里住着一只聪明的小猴子。一天，它看到河对岸有一棵香蕉树，但是河水太深了。小猴子想了一个办法，它找来一根长木头，搭成了一座桥，顺利过了河。`,
+                        arabic: `عاشت قردة صغيرة ذكية في الغابة. في أحد الأيام، رأت شجرة موز على الجانب الآخر من النهر، لكن الماء كان عميقًا جدًا. فكرت القردة الصغيرة في فكرة، أحضرت قطعة طويلة من الخشب، وجعلتها جسرًا، وعبرت النهر بنجاح.`,
+                        english: `A clever little monkey lived in the forest. One day, it saw a banana tree on the other side of the river, but the water was too deep. The little monkey thought of an idea, it found a long piece of wood, made it into a bridge, and successfully crossed the river.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '勤劳的蚂蚁',
+                        arabic: 'النملة المجتهدة',
+                        english: 'The Hardworking Ant'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/ant.png',
+                    content: {
+                        chinese: `夏天的时候，小蚂蚁们忙着收集食物准备过冬。一只小蚂蚁每天都辛勤工作，搬运比它身体大很多倍的食物。其他动物问它为什么这么努力，它说："冬天来了就没有食物了。"`,
+                        arabic: `في الصيف، كانت النمل الصغير مشغولاً بجمع الطعام استعدادًا للشتاء. كانت نملة صغيرة تعمل بجد كل يوم، وتحمل طعامًا أكبر بكثير من جسمها. سألها الحيوانات الأخرى لماذا تعمل بجد، فقالت: "عندما يأتي الشتاء، لن يكون هناك طعام."`,
+                        english: `In summer, the little ants were busy collecting food for winter. A little ant worked hard every day, carrying food many times larger than its body. Other animals asked why it worked so hard, it said: "When winter comes, there will be no food."`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '月亮的故事',
+                        arabic: 'قصة القمر',
+                        english: 'The Moon\'s Story'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/moon-symbol.png',
+                    content: {
+                        chinese: `很久以前，月亮每天晚上都会变得圆圆的。但是有一天，它太骄傲了，觉得自己比太阳还亮。太阳生气了，从此月亮就有了阴晴圆缺。`,
+                        arabic: `منذ وقت طويل، كان القمر يصبح دائريًا كل ليلة. لكن في يوم من الأيام، أصبح متعجرفًا جدًا، وشعر بأنه أكثر سطوعًا من الشمس. غضبت الشمس، ومنذ ذلك الحين أصبح للقمر أطوار.`,
+                        english: `Long ago, the moon became round every night. But one day, it became too proud, feeling brighter than the sun. The sun got angry, and since then the moon has had phases.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '印度小象',
+                        arabic: 'الفيل الصغير الهندي',
+                        english: 'The Indian Little Elephant'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/elephant.png',
+                    content: {
+                        chinese: `在印度的一个森林里，住着一只小象。它有一个长长的鼻子，可以用鼻子喷水洗澡，也可以用鼻子摘树上的果子。小象最喜欢在河里玩耍。`,
+                        arabic: `في غابة في الهند، عاش فيل صغير. كان لديه خرطوم طويل، يمكنه استخدامه لرش الماء للاستحمام، أو قطف الفاكهة من الأشجار. أحب الفيل الصغير اللعب في النهر.`,
+                        english: `In a forest in India, lived a little elephant. It had a long trunk, which it could use to spray water for bathing, or pick fruits from trees. The little elephant loved playing in the river.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '日本樱花',
+                        arabic: 'زهر الكرز الياباني',
+                        english: 'Japanese Cherry Blossoms'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/cherry-blossom.png',
+                    content: {
+                        chinese: `春天来了，日本的樱花盛开了。粉色的花瓣像雪花一样飘落。小女孩明子和家人一起去公园赏樱，他们在樱花树下野餐，度过了美好的一天。`,
+                        arabic: `حل الربيع، وتفتحت أزهار الكرز في اليابان. تتساقط البتلات الوردية مثل رقاقات الثلج. ذهبت الطفلة أكو مع عائلتها إلى الحديقة لمشاهدة أزهار الكرز، وتناولوا وجبة في الحديقة تحت أشجار الكرز، وقضوا يومًا رائعًا.`,
+                        english: `Spring came, and cherry blossoms bloomed in Japan. Pink petals fell like snowflakes. Little girl Akko went with her family to the park to see the cherry blossoms, they had a picnic under the cherry trees and spent a wonderful day.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '非洲狮子王',
+                        arabic: 'ملك الأسود الأفريقي',
+                        english: 'African Lion King'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/lion.png',
+                    content: {
+                        chinese: `在非洲大草原上，狮子辛巴是森林之王。它有着金色的毛发和威武的吼声。辛巴保护着草原上的所有动物，让它们和平相处。`,
+                        arabic: `في السافانا الأفريقية، كان الأسد سيمبا ملك الغابة. كان لديه فراء ذهبي وزئير مهيب. يحمي سيمبا جميع الحيوانات في السافانا، ويجعلها تعيش في سلام.`,
+                        english: `In the African savanna, lion Simba was the king of the forest. He had golden fur and a majestic roar. Simba protected all the animals in the savanna, allowing them to live in peace.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '埃及金字塔',
+                        arabic: 'أهرامات مصر',
+                        english: 'Egyptian Pyramids'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/pyramid.png',
+                    content: {
+                        chinese: `在古老的埃及，法老命令建造巨大的金字塔。成千上万的工人用大石头一块一块地搭建。金字塔是法老的陵墓，里面藏有很多宝藏。`,
+                        arabic: `في مصر القديمة، أمر الفرعون ببناء أهرامات ضخمة. بنى آلاف العمال الأهرامات حجرًا حجرًا. الأهرامات هي مقابر للفراعنة، وتخفي الكثير من الكنوز داخلها.`,
+                        english: `In ancient Egypt, the pharaoh ordered the construction of huge pyramids. Thousands of workers built the pyramids stone by stone. The pyramids are tombs for pharaohs, hiding many treasures inside.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '中国春节',
+                        arabic: 'عيد الربيع الصيني',
+                        english: 'Chinese Spring Festival'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/lantern.png',
+                    content: {
+                        chinese: `春节是中国最重要的节日。家家户户贴春联、放鞭炮、吃饺子。孩子们会收到红包，里面装着压岁钱。大家互相拜年，祝福新年快乐。`,
+                        arabic: `عيد الربيع هو أهم مهرجان في الصين. تعلق العائلات لافتات رأس السنة، وتطلق الألعاب النارية، وتأكل الزلابية. يتلقى الأطفال مظاريف حمراء تحتوي على نقود. يتبادل الناس التهائق بالسنة الجديدة ويتمنون لبعضهم البعض سنة سعيدة.`,
+                        english: `The Spring Festival is the most important festival in China. Families put up Spring Festival couplets, set off firecrackers, and eat dumplings. Children receive red envelopes containing lucky money. People exchange New Year greetings and wish each other a happy new year.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '巴西狂欢节',
+                        arabic: 'كرنفال البرازيل',
+                        english: 'Brazilian Carnival'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/carnival-mask.png',
+                    content: {
+                        chinese: `在巴西，每年都有盛大的狂欢节。人们穿着漂亮的服装，戴着面具，随着桑巴音乐跳舞。街道上到处都是花车和欢乐的人群，非常热闹。`,
+                        arabic: `في البرازيل، يقام كرنفال ضخم كل عام. يرتدي الناس ملابس جميلة وأقنعة، ويرقصون على موسيقى السامبا. الشوارع مليئة بالعوامات والحشود المبتهجة، إنها مليئة بالحيوية.`,
+                        english: `In Brazil, a huge carnival is held every year. People wear beautiful costumes and masks, dancing to samba music. The streets are full of floats and joyful crowds, very lively.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '北极熊',
+                        arabic: 'الدب القطبي',
+                        english: 'Polar Bear'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/polar-bear.png',
+                    content: {
+                        chinese: `在寒冷的北极，住着白色的北极熊。它们有厚厚的皮毛，可以在冰天雪地里保持温暖。北极熊是优秀的游泳能手，经常在冰海里捕鱼。`,
+                        arabic: `في القطب الشمالي البارد، تعيش الدببة القطبية البيضاء. لديهم فراء سميك يمكن أن يبقيهم دافئين في الثلج والجليد. الدببة القطبية سباحة ممتازة، وغالبًا ما تصطاد السمك في البحر الجليدي.`,
+                        english: `In the cold Arctic, white polar bears live. They have thick fur that keeps them warm in snow and ice. Polar bears are excellent swimmers, often fishing in the icy sea.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '澳大利亚袋鼠',
+                        arabic: 'الكنغر الأسترالي',
+                        english: 'Australian Kangaroo'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/kangaroo.png',
+                    content: {
+                        chinese: `在澳大利亚的草原上，袋鼠妈妈有一个特殊的育儿袋。小袋鼠出生后会在妈妈的袋子里长大。袋鼠用强壮的尾巴保持平衡，跳得又高又远。`,
+                        arabic: `في سهول أستراليا، كان لدى أنثى الكنغر حقيبة خاصة. بعد ولادة الكنغر الصغير، سيكبر في حقيبة أمه. يستخدم الكنغر ذيله القوي للحفاظ على التوازن، والقفز عاليًا وبعيدًا.`,
+                        english: `In the Australian grasslands, mother kangaroos have a special pouch. After a baby kangaroo is born, it grows up in its mother's pouch. Kangaroos use their strong tails for balance, jumping high and far.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '墨西哥仙人掌',
+                        arabic: 'الصبار المكسيكي',
+                        english: 'Mexican Cactus'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/cactus.png',
+                    content: {
+                        chinese: `在墨西哥的沙漠里，生长着各种各样的仙人掌。有些仙人掌长得比房子还高。仙人掌可以在干旱的环境里储存水分，是沙漠里重要的植物。`,
+                        arabic: `في صحراء المكسيك، تنمو أنواع مختلفة من الصبار. بعض الصبار ينمو أطول من المنازل. يمكن للصبار تخزين الماء في البيئة الجافة، وهو نبات مهم في الصحراء.`,
+                        english: `In the Mexican desert, various kinds of cacti grow. Some cacti grow taller than houses. Cacti can store water in dry environments, they are important plants in the desert.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '俄罗斯套娃',
+                        arabic: 'دمى ماتريوشكا الروسية',
+                        english: 'Russian Matryoshka Dolls'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/nesting-dolls.png',
+                    content: {
+                        chinese: `俄罗斯套娃是一种特别的玩具，一个大娃娃里面装着一个小娃娃，小娃娃里面还有更小的娃娃。套娃通常画着漂亮的传统服装，是俄罗斯的特色礼物。`,
+                        arabic: `دمى ماتريوشكا الروسية هي ألعاب خاصة، تحتوي دمية كبيرة على دمية صغيرة، وتحتوي الدمية الصغيرة على دمية أصغر. عادة ما يتم رسم الدمى بملابس تقليدية جميلة، وهي هدايا مميزة من روسيا.`,
+                        english: `Russian matryoshka dolls are special toys, a big doll contains a small doll, and the small doll contains an even smaller doll. The dolls are usually painted with beautiful traditional costumes, they are characteristic gifts from Russia.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '泰国大象节',
+                        arabic: 'مهرجان الفيل التايلاندي',
+                        english: 'Thai Elephant Festival'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/elephant-2.png',
+                    content: {
+                        chinese: `在泰国，大象是神圣的动物。每年都有大象节，人们给大象戴上漂亮的花环，大象会表演各种有趣的节目，比如画画和踢足球。`,
+                        arabic: `في تايلاند، يعتبر الفيل حيوانًا مقدسًا. كل عام يقام مهرجان الفيل، يضع الناس أكاليل زهور جميلة على الفيلة، وتؤدي الفيلة عروضًا مختلفة مثيرة للاهتمام، مثل الرسم ولعب كرة القدم.`,
+                        english: `In Thailand, elephants are sacred animals. Every year there is an elephant festival, people put beautiful flower garlands on elephants, and elephants perform various interesting shows, such as painting and playing football.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '加拿大枫叶',
+                        arabic: 'أوراق القيقب الكندية',
+                        english: 'Canadian Maple Leaves'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/maple-leaf.png',
+                    content: {
+                        chinese: `加拿大的国旗上有一片红色的枫叶。秋天的时候，枫叶变成红色和黄色，非常美丽。枫树的汁液还可以做成甜甜的枫糖浆。`,
+                        arabic: `يوجد على علم كندا ورقة قيقب حمراء. في الخريف، تتحول أوراق القيقب إلى اللون الأحمر والأصفر، وهي جميلة جدًا. يمكن أيضًا استخدام عصارة شجرة القيقب لصنع شراب القيقب الحلو.`,
+                        english: `The Canadian flag has a red maple leaf. In autumn, maple leaves turn red and yellow, very beautiful. Maple tree sap can also be used to make sweet maple syrup.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '希腊神话',
+                        arabic: 'الأساطير اليونانية',
+                        english: 'Greek Mythology'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/greek-helmet.png',
+                    content: {
+                        chinese: `在古希腊，人们相信有众神住在奥林匹斯山上。宙斯是众神之王，波塞冬掌管海洋，雅典娜是智慧女神。这些神有着神奇的力量和有趣的故事。`,
+                        arabic: `في اليونان القديمة، اعتقد الناس أن هناك آلهة تعيش على جبل أوليمبوس. كان زيوس ملك الآلهة، وكان بوسيدون يحكم البحر، وكانت أثينا إلهة الحكمة. كانت هذه الآلهة تمتلك قوى سحرية وقصصًا مثيرة للاهتمام.`,
+                        english: `In ancient Greece, people believed there were gods living on Mount Olympus. Zeus was the king of gods, Poseidon ruled the sea, and Athena was the goddess of wisdom. These gods had magical powers and interesting stories.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '荷兰风车',
+                        arabic: 'طواحين الهواء الهولندية',
+                        english: 'Dutch Windmills'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/windmill.png',
+                    content: {
+                        chinese: `在荷兰，有很多漂亮的风车。这些风车以前用来磨面粉和排水。现在风车成了荷兰的象征，吸引着世界各地的游客前来参观。`,
+                        arabic: `في هولندا، هناك العديد من طواحين الهواء الجميلة. كانت هذه الطواحين تُستخدم سابقًا لطحن الدقيق والتصريف. أصبحت طواحين الهواء الآن رمزًا لهولندا، تجذب الزوار من جميع أنحاء العالم.`,
+                        english: `In the Netherlands, there are many beautiful windmills. These windmills were formerly used for grinding flour and drainage. Windmills have now become a symbol of the Netherlands, attracting visitors from around the world.`
+                    }
+                },
+                {
+                    title: {
+                        chinese: '西班牙弗拉明戈',
+                        arabic: 'الفلامنكو الإسباني',
+                        english: 'Spanish Flamenco'
+                    },
+                    image: 'https://img.icons8.com/color/96/000000/flamenco.png',
+                    content: {
+                        chinese: `弗拉明戈是西班牙的传统舞蹈。舞者穿着漂亮的裙子，随着吉他和歌声翩翩起舞。舞蹈充满激情，手脚动作快速有力，非常吸引人。`,
+                        arabic: `الفلامنكو هو رقصة تقليدية إسبانية. يرقص الراقصون بفساتين جميلة مع عزف الجيتار والغناء. الرقصة مليئة بالعاطفة، وحركات اليدين والقدمين سريعة وقوية، وجذابة للغاية.`,
+                        english: `Flamenco is a traditional Spanish dance. Dancers dance in beautiful dresses to guitar playing and singing. The dance is full of passion, hand and foot movements are fast and powerful, very attractive.`
+                    }
+                }
+            ];
+
+            // 改进的语音合成函数
+            const speak = async (txt, lang) => {
+                if (!('speechSynthesis' in window)) {
+                    alert('您的浏览器不支持语音合成功能，请使用Chrome、Edge或Safari等现代浏览器。');
+                    return;
+                }
+                
+                return new Promise((resolve) => {
+                    if (window.speechSynthesis.speaking) {
+                        window.speechSynthesis.cancel();
+                    }
+                    
+                    setTimeout(() => {
+                        const utterance = new SpeechSynthesisUtterance(txt);
+                        utterance.volume = 1.0;
+                        utterance.rate = lang === 'arabic' ? 0.7 : lang === 'english' ? 0.8 : 0.9;
+                        utterance.pitch = 1.0;
+                        
+                        // 设置语言代码
+                        if (lang === 'arabic') {
+                            utterance.lang = 'ar-SA';
+                        } else if (lang === 'english') {
+                            utterance.lang = 'en-US';
+                        } else {
+                            utterance.lang = 'zh-CN';
+                        }
+                        
+                        utterance.onend = () => resolve();
+                        utterance.onerror = () => resolve();
+                        
+                        try {
+                            window.speechSynthesis.speak(utterance);
+                        } catch (e) {
+                            console.error('语音合成错误:', e);
+                            resolve();
+                        }
+                    }, 50);
+                });
+            };
+
+            const speakWord = async (w) => {
+                setIsLoading(true);
+                await speak(w.ch, 'chinese');
+                await new Promise(r => setTimeout(r, 500));
+                await speak(w.ar, 'arabic');
+                await new Promise(r => setTimeout(r, 500));
+                await speak(w.en, 'english');
+                setIsLoading(false);
+            };
+
+            // 修复的阅读故事函数
+            const readStory = async () => {
+                if (isLoading) return;
+                
+                setIsLoading(true);
+                try {
+                    const currentStoryData = stories[currentStory];
+                    const text = currentStoryData.content[storyLanguage];
+                    console.log('Reading story:', text); // 调试日志
+                    await speak(text, storyLanguage);
+                } catch (error) {
+                    console.error('朗读故事时出错:', error);
+                    alert('朗读故事时出现错误，请重试。');
+                } finally {
+                    setIsLoading(false);
+                }
+            };
+
+            // 初始化语音合成
+            useEffect(() => {
+                if ('speechSynthesis' in window) {
+                    const loadVoices = () => {
+                        const voices = window.speechSynthesis.getVoices();
+                        if (voices.length > 0) {
+                            setVoicesLoaded(true);
+                        }
+                    };
+                    
+                    loadVoices();
+                    if (window.speechSynthesis.onvoiceschanged !== undefined) {
+                        window.speechSynthesis.onvoiceschanged = loadVoices;
+                    }
+                    
+                    // 设置超时，避免无限等待
+                    const timeoutId = setTimeout(() => {
+                        if (!voicesLoaded) {
+                            console.log('语音加载超时，应用将继续运行但语音功能可能受限');
+                        }
+                    }, 3000);
+                    
+                    return () => clearTimeout(timeoutId);
+                }
+            }, [voicesLoaded]);
+
+            // 游戏功能
+            const startGame = (type) => {
+                setGameType(type);
+                setGameMode('playing');
+                setCurrentQuestion(0);
+                setSelectedAnswer(null);
+                setShowResult(false);
+                setCorrectAnswers(0);
+                
+                // 从当前词汇组创建游戏问题
+                const questions = [];
+                const currentWordSet = words[set];
+                
+                // 为每个单词创建一个问题
+                currentWordSet.forEach(word => {
+                    // 根据游戏类型创建问题
+                    let questionText, correctAnswer, options;
+                    
+                    if (type === 'chinese-to-arabic') {
+                        questionText = word.ch;
+                        correctAnswer = word.ar;
+                        // 创建选项：正确答案 + 3个随机错误答案
+                        options = [word.ar];
+                        while (options.length < 4) {
+                            const randomWord = currentWordSet[Math.floor(Math.random() * currentWordSet.length)];
+                            if (!options.includes(randomWord.ar) && randomWord.ar !== word.ar) {
+                                options.push(randomWord.ar);
+                            }
+                        }
+                    } else if (type === 'chinese-to-english') {
+                        questionText = word.ch;
+                        correctAnswer = word.en;
+                        // 创建选项：正确答案 + 3个随机错误答案
+                        options = [word.en];
+                        while (options.length < 4) {
+                            const randomWord = currentWordSet[Math.floor(Math.random() * currentWordSet.length)];
+                            if (!options.includes(randomWord.en) && randomWord.en !== word.en) {
+                                options.push(randomWord.en);
+                            }
+                        }
+                    } else if (type === 'arabic-to-chinese') {
+                        questionText = word.ar;
+                        correctAnswer = word.ch;
+                        // 创建选项：正确答案 + 3个随机错误答案
+                        options = [word.ch];
+                        while (options.length < 4) {
+                            const randomWord = currentWordSet[Math.floor(Math.random() * currentWordSet.length)];
+                            if (!options.includes(randomWord.ch) && randomWord.ch !== word.ch) {
+                                options.push(randomWord.ch);
+                            }
+                        }
+                    }
+                    
+                    // 随机排序选项
+                    options = options.sort(() => Math.random() - 0.5);
+                    
+                    questions.push({
+                        question: questionText,
+                        correctAnswer: correctAnswer,
+                        options: options,
+                        word: word
+                    });
+                });
+                
+                // 随机排序问题
+                setGameQuestions(questions.sort(() => Math.random() - 0.5));
+            };
+
+            const selectAnswer = (index) => {
+                if (showResult) return;
+                setSelectedAnswer(index);
+            };
+
+            const checkAnswer = () => {
+                if (selectedAnswer === null) return;
+                
+                const currentQ = gameQuestions[currentQuestion];
+                const isCorrect = currentQ.options[selectedAnswer] === currentQ.correctAnswer;
+                
+                setShowResult(true);
+                if (isCorrect) {
+                    setCorrectAnswers(correctAnswers + 1);
+                    setScore(score + 10);
+                }
+            };
+
+            const nextQuestion = () => {
+                if (currentQuestion < gameQuestions.length - 1) {
+                    setCurrentQuestion(currentQuestion + 1);
+                    setSelectedAnswer(null);
+                    setShowResult(false);
+                } else {
+                    // 游戏结束
+                    setGameMode('results');
+                }
+            };
+
+            const restartGame = () => {
+                setGameMode('menu');
+            };
+
+            // 故事导航函数
+            const nextStory = () => {
+                if (currentStory < stories.length - 1) {
+                    setCurrentStory(currentStory + 1);
+                } else {
+                    setCurrentStory(0);
+                }
+            };
+
+            const previousStory = () => {
+                if (currentStory > 0) {
+                    setCurrentStory(currentStory - 1);
+                } else {
+                    setCurrentStory(stories.length - 1);
+                }
+            };
+
+            // 渲染游戏组件
+            const renderGame = () => {
+                if (gameMode === 'menu') {
+                    return (
+                        <div className="p-6 text-center fade-in">
+                            <h1 className="text-2xl md:text-4xl font-bold mb-6 text-purple-700">🎮 词汇游戏</h1>
+                            <div className="text-3xl md:text-5xl font-bold text-purple-600 my-6">得分: {score}</div>
+                            
+                            <div className="bg-gradient-to-r from-purple-50 to-pink-50 p-6 rounded-2xl border-2 border-purple-200 mb-8">
+                                <h3 className="text-xl md:text-2xl font-bold text-purple-700 mb-4">选择游戏模式</h3>
+                                <p className="text-gray-600 mb-6">从当前词汇组中选择一种游戏模式开始挑战</p>
+                                
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <button 
+                                        onClick={() => startGame('chinese-to-arabic')}
+                                        className="p-6 bg-white rounded-xl border-2 border-blue-300 hover:border-blue-500 hover:shadow-lg transition-all bounce"
+                                    >
+                                        <div className="text-4xl mb-3">🇨🇳 → 🇸🇦</div>
+                                        <div className="text-lg font-bold text-blue-700 mb-2">中文 → 阿拉伯语</div>
+                                        <div className="text-sm text-gray-600">根据中文选择正确的阿拉伯语翻译</div>
+                                    </button>
+                                    
+                                    <button 
+                                        onClick={() => startGame('chinese-to-english')}
+                                        className="p-6 bg-white rounded-xl border-2 border-green-300 hover:border-green-500 hover:shadow-lg transition-all bounce"
+                                    >
+                                        <div className="text-4xl mb-3">🇨🇳 → 🇺🇸</div>
+                                        <div className="text-lg font-bold text-green-700 mb-2">中文 → 英语</div>
+                                        <div className="text-sm text-gray-600">根据中文选择正确的英语翻译</div>
+                                    </button>
+                                    
+                                    <button 
+                                        onClick={() => startGame('arabic-to-chinese')}
+                                        className="p-6 bg-white rounded-xl border-2 border-orange-300 hover:border-orange-500 hover:shadow-lg transition-all bounce"
+                                    >
+                                        <div className="text-4xl mb-3">🇸🇦 → 🇨🇳</div>
+                                        <div className="text-lg font-bold text-orange-700 mb-2">阿拉伯语 → 中文</div>
+                                        <div className="text-sm text-gray-600">根据阿拉伯语选择正确的中文翻译</div>
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div className="bg-gradient-to-r from-yellow-50 to-orange-50 p-4 rounded-xl border-2 border-yellow-200 text-left max-w-2xl mx-auto">
+                                <h3 className="text-lg font-bold text-orange-700 mb-2">游戏规则</h3>
+                                <ul className="space-y-1 text-orange-600 text-sm">
+                                    <li>✅ 答对一题得10分</li>
+                                    <li>🎯 选择答案后点击"检查答案"</li>
+                                    <li>🔊 可以听单词发音</li>
+                                    <li>📚 使用当前词汇组: {set + 1} / {words.length}</li>
+                                    <li>🏆 挑战最高分!</li>
+                                </ul>
+                            </div>
+                        </div>
+                    );
+                }
+                
+                if (gameMode === 'playing') {
+                    const currentQ = gameQuestions[currentQuestion];
+                    const progress = ((currentQuestion + 1) / gameQuestions.length) * 100;
+                    
+                    return (
+                        <div className="p-4 md:p-6 fade-in">
+                            <div className="flex justify-between items-center mb-6">
+                                <div>
+                                    <h2 className="text-xl md:text-2xl font-bold text-purple-700">
+                                        {gameType === 'chinese-to-arabic' && '中文 → 阿拉伯语'}
+                                        {gameType === 'chinese-to-english' && '中文 → 英语'}
+                                        {gameType === 'arabic-to-chinese' && '阿拉伯语 → 中文'}
+                                    </h2>
+                                    <p className="text-gray-600">问题 {currentQuestion + 1} / {gameQuestions.length}</p>
+                                </div>
+                                <div className="text-right">
+                                    <div className="text-2xl font-bold text-purple-600">得分: {score}</div>
+                                    <div className="text-sm text-gray-600">正确: {correctAnswers} / {currentQuestion}</div>
+                                </div>
+                            </div>
+                            
+                            <div className="progress-bar mb-6">
+                                <div className="progress-fill" style={{width: `${progress}%`}}></div>
+                            </div>
+                            
+                            <div className="bg-white p-6 rounded-xl shadow-lg mb-6">
+                                <div className="text-center mb-6">
+                                    {/* 添加图片显示 */}
+                                    <div className="image-container mx-auto mb-4">
+                                        <img 
+                                            src={currentQ.word.img} 
+                                            alt={currentQ.word.ch} 
+                                            className="word-image"
+                                            onError={(e) => {
+                                                e.target.src = 'https://img.icons8.com/color/96/000000/image.png';
+                                            }}
+                                        />
+                                    </div>
+                                    
+                                    <h3 className="text-2xl md:text-3xl font-bold mb-4">
+                                        {gameType === 'arabic-to-chinese' ? (
+                                            <span className="arabic-text" dir="rtl">{currentQ.question}</span>
+                                        ) : (
+                                            currentQ.question
+                                        )}
+                                    </h3>
+                                    
+                                    <div className="flex justify-center gap-2">
+                                        <button 
+                                            onClick={() => {
+                                                if (gameType === 'arabic-to-chinese') {
+                                                    speak(currentQ.question, 'arabic');
+                                                } else {
+                                                    speak(currentQ.question, 'chinese');
+                                                }
+                                            }}
+                                            className="px-4 py-2 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 transition-colors flex items-center justify-center"
+                                            disabled={isLoading}
+                                        >
+                                            {isLoading ? (
+                                                <span className="flex items-center">
+                                                    <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-purple-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                    </svg>
+                                                    播放中...
+                                                </span>
+                                            ) : (
+                                                '🔊 播放发音'
+                                            )}
+                                        </button>
+                                        
+                                        {/* 添加完整发音按钮 */}
+                                        <button 
+                                            onClick={() => speakWord(currentQ.word)}
+                                            className="px-4 py-2 bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 transition-colors flex items-center justify-center"
+                                            disabled={isLoading}
+                                        >
+                                            {isLoading ? (
+                                                <span className="flex items-center">
+                                                    <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-blue-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                    </svg>
+                                                    播放中...
+                                                </span>
+                                            ) : (
+                                                '🔊 完整发音'
+                                            )}
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6">
+                                    {currentQ.options.map((option, index) => {
+                                        let optionClass = "p-4 text-left rounded-lg font-medium text-lg bg-gray-100 border-2 border-gray-300 hover:bg-gray-200 transition-colors";
+                                        
+                                        if (showResult) {
+                                            if (option === currentQ.correctAnswer) {
+                                                optionClass += " option-correct";
+                                            } else if (index === selectedAnswer && option !== currentQ.correctAnswer) {
+                                                optionClass += " option-incorrect";
+                                            }
+                                        } else if (index === selectedAnswer) {
+                                            optionClass += " option-selected";
+                                        }
+                                        
+                                        if (gameType === 'chinese-to-arabic') {
+                                            optionClass += " arabic-text";
+                                        }
+                                        
+                                        return (
+                                            <button
+                                                key={index}
+                                                onClick={() => selectAnswer(index)}
+                                                className={optionClass}
+                                                dir={gameType === 'chinese-to-arabic' ? 'rtl' : 'ltr'}
+                                            >
+                                                {gameType === 'chinese-to-arabic' || gameType === 'arabic-to-chinese' ? (
+                                                    <span className="arabic-text">{option}</span>
+                                                ) : (
+                                                    option
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                
+                                {showResult ? (
+                                    <div className="text-center">
+                                        <div className={`text-xl font-bold mb-4 ${selectedAnswer !== null && currentQ.options[selectedAnswer] === currentQ.correctAnswer ? 'text-green-600' : 'text-red-600'}`}>
+                                            {selectedAnswer !== null && currentQ.options[selectedAnswer] === currentQ.correctAnswer ? '✅ 正确!' : '❌ 错误!'}
+                                        </div>
+                                        <div className="bg-blue-50 p-4 rounded-lg mb-4">
+                                            <div className="font-bold text-blue-800 mb-2">完整翻译:</div>
+                                            <div className="text-lg">
+                                                <span className="font-bold text-blue-700">{currentQ.word.ch}</span> 
+                                                <span className="mx-2">→</span>
+                                                <span className="font-bold text-blue-700 arabic-text" dir="rtl">{currentQ.word.ar}</span>
+                                                <span className="mx-2">→</span>
+                                                <span className="font-bold text-blue-700">{currentQ.word.en}</span>
+                                            </div>
+                                        </div>
+                                        <button 
+                                            onClick={nextQuestion}
+                                            className="px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-lg font-bold text-lg hover:from-purple-600 hover:to-pink-600 transition-colors"
+                                        >
+                                            {currentQuestion < gameQuestions.length - 1 ? '下一题 →' : '查看结果'}
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <div className="text-center">
+                                        <button 
+                                            onClick={checkAnswer}
+                                            disabled={selectedAnswer === null}
+                                            className={`px-6 py-3 rounded-lg font-bold text-lg ${selectedAnswer === null ? 'bg-gray-400 text-gray-200 cursor-not-allowed' : 'bg-blue-500 text-white hover:bg-blue-600 transition-colors'}`}
+                                        >
+                                            检查答案
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    );
+                }
+                
+                if (gameMode === 'results') {
+                    const accuracy = Math.round((correctAnswers / gameQuestions.length) * 100);
+                    
+                    return (
+                        <div className="p-6 text-center fade-in">
+                            <h1 className="text-2xl md:text-4xl font-bold mb-6 text-purple-700">游戏结束!</h1>
+                            
+                            <div className="bg-gradient-to-r from-green-50 to-blue-50 p-6 rounded-2xl border-2 border-green-200 mb-8 max-w-md mx-auto">
+                                <div className="text-5xl font-bold text-purple-600 mb-2">{score}</div>
+                                <div className="text-xl text-gray-700 mb-4">最终得分</div>
+                                
+                                <div className="grid grid-cols-2 gap-4 mb-6">
+                                    <div className="bg-white p-4 rounded-lg">
+                                        <div className="text-2xl font-bold text-green-600">{correctAnswers}</div>
+                                        <div className="text-gray-600">正确</div>
+                                    </div>
+                                    <div className="bg-white p-4 rounded-lg">
+                                        <div className="text-2xl font-bold text-blue-600">{accuracy}%</div>
+                                        <div className="text-gray-600">准确率</div>
+                                    </div>
+                                </div>
+                                
+                                <div className="mb-6">
+                                    {accuracy >= 80 ? (
+                                        <div className="text-xl font-bold text-yellow-600">🏆 优秀! 你做得很好!</div>
+                                    ) : accuracy >= 60 ? (
+                                        <div className="text-xl font-bold text-green-600">👍 不错! 继续努力!</div>
+                                    ) : (
+                                        <div className="text-xl font-bold text-orange-600">💪 加油! 再多练习一下!</div>
+                                    )}
+                                </div>
+                                
+                                <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                                    <button 
+                                        onClick={restartGame}
+                                        className="px-6 py-3 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-lg font-bold hover:from-purple-600 hover:to-pink-600 transition-colors"
+                                    >
+                                        返回游戏菜单
+                                    </button>
+                                    <button 
+                                        onClick={() => setPage('vocab')}
+                                        className="px-6 py-3 bg-gradient-to-r from-blue-500 to-green-500 text-white rounded-lg font-bold hover:from-blue-600 hover:to-green-600 transition-colors"
+                                    >
+                                        学习更多词汇
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    );
+                }
+            };
+
+            // 渲染故事组件 - 修复版
+            const renderStory = () => {
+                const currentStoryData = stories[currentStory];
+                
+                return (
+                    <div className="p-4 md:p-6 fade-in">
+                        <div className="flex flex-col md:flex-row justify-between items-center mb-4 md:mb-6 bg-gradient-to-r from-indigo-100 to-purple-100 p-3 md:p-4 rounded-xl gap-3">
+                            <button 
+                                onClick={previousStory} 
+                                className="w-full md:w-auto px-4 py-2 rounded-lg font-bold bg-white text-indigo-600 text-sm md:text-base"
+                            >
+                                ◀ 上一个故事
+                            </button>
+                            <div className="text-center">
+                                <h2 className="text-xl md:text-3xl font-bold text-indigo-800">
+                                    {currentStoryData.title[storyLanguage]}
+                                </h2>
+                                <p className="text-indigo-600 font-semibold text-sm md:text-base">
+                                    故事 {currentStory + 1} / {stories.length}
+                                </p>
+                            </div>
+                            <button 
+                                onClick={nextStory} 
+                                className="w-full md:w-auto px-4 py-2 rounded-lg font-bold bg-white text-indigo-600 text-sm md:text-base"
+                            >
+                                下一个故事 ▶
+                            </button>
+                        </div>
+
+                        <div className="bg-white rounded-xl shadow-lg p-4 md:p-6 mb-6">
+                            <div className="flex flex-col md:flex-row gap-6 mb-6">
+                                <div className="md:w-1/3">
+                                    <div className="image-container mb-4">
+                                        <img 
+                                            src={currentStoryData.image || 'https://img.icons8.com/color/96/000000/book.png'} 
+                                            alt={currentStoryData.title[storyLanguage]}
+                                            className="word-image"
+                                            onError={(e) => {
+                                                e.target.src = 'https://img.icons8.com/color/96/000000/book.png';
+                                            }}
+                                        />
+                                    </div>
+                                    
+                                    <div className="space-y-3">
+                                        <div className="text-center">
+                                            <h3 className="text-lg font-bold text-gray-700 mb-2">选择朗读语言</h3>
+                                            <div className="flex flex-col gap-2">
+                                                <button 
+                                                    onClick={() => setStoryLanguage('chinese')}
+                                                    className={`px-4 py-3 rounded-lg font-bold language-tab ${storyLanguage === 'chinese' ? 'active' : 'bg-red-100 text-red-700'}`}
+                                                >
+                                                    中文朗读 🇨🇳
+                                                </button>
+                                                <button 
+                                                    onClick={() => setStoryLanguage('arabic')}
+                                                    className={`px-4 py-3 rounded-lg font-bold language-tab arabic-text ${storyLanguage === 'arabic' ? 'active' : 'bg-green-100 text-green-700'}`}
+                                                >
+                                                    العربية 🇸🇦
+                                                </button>
+                                                <button 
+                                                    onClick={() => setStoryLanguage('english')}
+                                                    className={`px-4 py-3 rounded-lg font-bold language-tab ${storyLanguage === 'english' ? 'active' : 'bg-blue-100 text-blue-700'}`}
+                                                >
+                                                    English 🇺🇸
+                                                </button>
+                                            </div>
+                                        </div>
+                                        
+                                        <button 
+                                            onClick={readStory}
+                                            className="w-full p-3 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-lg font-bold flex items-center justify-center mt-4"
+                                            disabled={isLoading}
+                                        >
+                                            {isLoading ? (
+                                                <span className="flex items-center">
+                                                    <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                    </svg>
+                                                    播放中...
+                                                </span>
+                                            ) : (
+                                                '🔊 朗读故事'
+                                            )}
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <div className="md:w-2/3">
+                                    <h3 className="text-xl font-bold text-purple-700 mb-4">三语故事</h3>
+                                    <div className="space-y-4">
+                                        {/* 中文版本 */}
+                                        <div className="story-text">
+                                            <div className="flex items-center mb-2">
+                                                <span className="bg-red-500 text-white px-3 py-1 rounded-full text-sm font-bold">中文</span>
+                                                <span className="ml-2 text-gray-600">🇨🇳</span>
+                                            </div>
+                                            <p className="text-gray-800">{currentStoryData.content.chinese}</p>
+                                        </div>
+                                        
+                                        {/* 阿拉伯语版本 */}
+                                        <div className="story-text">
+                                            <div className="flex items-center mb-2">
+                                                <span className="bg-green-500 text-white px-3 py-1 rounded-full text-sm font-bold">العربية</span>
+                                                <span className="ml-2 text-gray-600">🇸🇦</span>
+                                            </div>
+                                            <p className="text-gray-800 arabic-text" dir="rtl">{currentStoryData.content.arabic}</p>
+                                        </div>
+                                        
+                                        {/* 英语版本 */}
+                                        <div className="story-text">
+                                            <div className="flex items-center mb-2">
+                                                <span className="bg-blue-500 text-white px-3 py-1 rounded-full text-sm font-bold">English</span>
+                                                <span className="ml-2 text-gray-600">🇺🇸</span>
+                                            </div>
+                                            <p className="text-gray-800">{currentStoryData.content.english}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div className="bg-gradient-to-r from-yellow-50 to-orange-50 p-4 rounded-xl border-2 border-yellow-200">
+                            <h3 className="text-lg font-bold text-orange-700 mb-2">阅读提示</h3>
+                            <ul className="space-y-1 text-orange-600 text-sm">
+                                <li>📖 同时阅读三种语言版本的故事</li>
+                                <li>🔊 选择一种语言后点击"朗读故事"按钮听发音</li>
+                                <li>🌍 比较不同语言的表达方式</li>
+                                <li>💫 每天阅读一个新故事，学习不同文化</li>
+                                <li>🎯 当前选择朗读的语言: {
+                                    storyLanguage === 'chinese' ? '中文 🇨🇳' : 
+                                    storyLanguage === 'arabic' ? 'العربية 🇸🇦' : 
+                                    'English 🇺🇸'
+                                }</li>
+                            </ul>
+                        </div>
+                    </div>
+                );
+            };
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-purple-500 to-pink-500 p-3 md:p-5">
+                    <div className="max-w-7xl mx-auto">
+                        <div className="flex flex-col lg:flex-row gap-3 md:gap-5">
+                            
+                            <div className="w-full lg:w-64 bg-white rounded-2xl md:rounded-3xl p-4 md:p-6 shadow-2xl">
+                                <h2 className="text-xl md:text-2xl font-bold text-purple-600 text-center mb-4 md:mb-6">📚 菜单</h2>
+                                
+                                <div className="grid grid-cols-2 lg:grid-cols-1 gap-2 md:gap-3">
+                                    <button onClick={() => { setPage('home'); setGameMode('menu'); }} className={`p-3 md:p-4 rounded-xl font-bold text-sm md:text-lg ${page === 'home' ? 'bg-gradient-to-r from-pink-500 to-red-500 text-white' : 'bg-gradient-to-r from-purple-500 to-pink-500 text-white'}`}>
+                                        🏠 首页
+                                    </button>
+
+                                    <button onClick={() => { setPage('vocab'); setGameMode('menu'); }} className={`p-3 md:p-4 rounded-xl font-bold text-sm md:text-lg ${page === 'vocab' ? 'bg-gradient-to-r from-pink-500 to-red-500 text-white' : 'bg-gradient-to-r from-purple-500 to-pink-500 text-white'}`}>
+                                        📖 词汇
+                                    </button>
+
+                                    <button onClick={() => { setPage('game'); setGameMode('menu'); }} className={`p-3 md:p-4 rounded-xl font-bold text-sm md:text-lg ${page === 'game' ? 'bg-gradient-to-r from-pink-500 to-red-500 text-white' : 'bg-gradient-to-r from-purple-500 to-pink-500 text-white'}`}>
+                                        🎮 游戏
+                                    </button>
+
+                                    <button onClick={() => { setPage('story'); setGameMode('menu'); }} className={`p-3 md:p-4 rounded-xl font-bold text-sm md:text-lg ${page === 'story' ? 'bg-gradient-to-r from-pink-500 to-red-500 text-white' : 'bg-gradient-to-r from-purple-500 to-pink-500 text-white'}`}>
+                                        📚 每日故事
+                                    </button>
+                                </div>
+                                
+                                <div className="mt-6 p-4 bg-purple-50 rounded-xl">
+                                    <div className="text-center text-purple-700 font-bold mb-2">当前分数</div>
+                                    <div className="text-3xl font-bold text-center text-purple-600">{score}</div>
+                                </div>
+                                
+                                {!voicesLoaded && (
+                                    <div className="mt-4 p-3 bg-yellow-50 rounded-lg border border-yellow-200">
+                                        <div className="text-sm text-yellow-700">
+                                            <span className="font-bold">提示:</span> 语音功能加载中...
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="flex-1 bg-white rounded-2xl md:rounded-3xl shadow-2xl overflow-hidden">
+                                {page === 'home' && (
+                                    <div className="p-4 md:p-6 fade-in">
+                                        <div className="text-center mb-6 md:mb-8">
+                                            <h1 className="text-2xl md:text-4xl font-bold mb-2 bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+                                                欢迎学习阿拉伯语和英语! 🌟
+                                            </h1>
+                                            <p className="text-lg md:text-xl text-gray-600 arabic-text" dir="rtl">مرحبا بك | Welcome</p>
+                                        </div>
+                                        
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 mb-6">
+                                            <div className="bg-gradient-to-r from-orange-50 to-yellow-50 p-4 md:p-6 rounded-xl md:rounded-2xl border-2 border-orange-200">
+                                                <h3 className="text-xl md:text-2xl font-bold text-orange-700 mb-4">游戏说明</h3>
+                                                <ul className="space-y-2 text-orange-600 text-sm md:text-lg">
+                                                    <li>🎯 根据提示选择正确答案</li>
+                                                    <li>✅ 答对得10分</li>
+                                                    <li>🔊 点击播放按钮听发音</li>
+                                                    <li>🏆 挑战高分!</li>
+                                                </ul>
+                                            </div>
+                                            
+                                            <div className="bg-gradient-to-r from-green-50 to-blue-50 p-4 md:p-6 rounded-xl md:rounded-2xl border-2 border-green-200">
+                                                <h3 className="text-xl md:text-2xl font-bold text-green-700 mb-4">学习提示</h3>
+                                                <ul className="space-y-2 text-green-600 text-sm md:text-lg">
+                                                    <li>✨ 每天学习5个新单词</li>
+                                                    <li>🎮 通过游戏巩固记忆</li>
+                                                    <li>📢 使用发音功能学习</li>
+                                                    <li>📈 坚持每天练习</li>
+                                                </ul>
+                                            </div>
+                                        </div>
+                                        
+                                        <div className="bg-gradient-to-r from-purple-50 to-pink-50 p-4 md:p-6 rounded-xl md:rounded-2xl border-2 border-purple-200">
+                                            <h3 className="text-xl md:text-2xl font-bold text-purple-700 mb-4">语言支持</h3>
+                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+                                                <div className="p-4 bg-white rounded-lg">
+                                                    <div className="text-2xl font-bold text-red-500">中文</div>
+                                                    <div className="text-gray-600">拼音和汉字</div>
+                                                </div>
+                                                <div className="p-4 bg-white rounded-lg">
+                                                    <div className="text-2xl font-bold text-green-500 arabic-text" dir="rtl">العربية</div>
+                                                    <div className="text-gray-600">阿拉伯语和发音</div>
+                                                </div>
+                                                <div className="p-4 bg-white rounded-lg">
+                                                    <div className="text-2xl font-bold text-blue-500">English</div>
+                                                    <div className="text-gray-600">英语翻译</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        
+                                        {/* 添加示例词汇卡片 */}
+                                        <div className="mt-8">
+                                            <h3 className="text-xl md:text-2xl font-bold text-purple-700 mb-4">试试这些单词</h3>
+                                            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                                                {words[0].slice(0, 3).map((word, index) => (
+                                                    <div key={index} className="bg-white p-4 rounded-xl border-2 border-blue-200 text-center word-card">
+                                                        <div className="image-container mx-auto mb-2">
+                                                            <img 
+                                                                src={word.img} 
+                                                                alt={word.ch} 
+                                                                className="word-image"
+                                                                onError={(e) => {
+                                                                    e.target.src = 'https://img.icons8.com/color/96/000000/image.png';
+                                                                }}
+                                                            />
+                                                        </div>
+                                                        <div className="font-bold text-blue-700">{word.ch}</div>
+                                                        <div className="text-sm text-gray-600">{word.en}</div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {page === 'vocab' && (
+                                    <div className="p-3 md:p-6 fade-in">
+                                        <div className="flex flex-col md:flex-row justify-between items-center mb-4 md:mb-6 bg-gradient-to-r from-indigo-100 to-purple-100 p-3 md:p-4 rounded-xl gap-3">
+                                            <button onClick={() => { if (set > 0) { setSet(set - 1); setSel(null); } }} disabled={set === 0} className="w-full md:w-auto px-4 py-2 rounded-lg font-bold bg-white text-indigo-600 disabled:bg-gray-300 text-sm md:text-base">
+                                                ◀ 上一组
+                                            </button>
+                                            <div className="text-center">
+                                                <h2 className="text-xl md:text-3xl font-bold text-indigo-800">
+                                                    {set === 0 ? '📅 基础单词' : `📚 第 ${set + 1} 组`}
+                                                </h2>
+                                                <p className="text-indigo-600 font-semibold text-sm md:text-base">{set + 1} / {words.length}</p>
+                                            </div>
+                                            <button onClick={() => { if (set < words.length - 1) { setSet(set + 1); setSel(null); } else { setSet(0); setSel(null); } }} className="w-full md:w-auto px-4 py-2 rounded-lg font-bold bg-white text-indigo-600 text-sm md:text-base">
+                                                {set === words.length - 1 ? '🏠 返回' : '更多 ▶'}
+                                            </button>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            {words[set].map((w, i) => (
+                                                <div key={i} onClick={() => setSel(sel === i ? null : i)} className={`bg-gradient-to-r from-white to-blue-50 p-4 md:p-6 rounded-xl md:rounded-2xl border-2 cursor-pointer hover:shadow-xl transition-all word-card ${sel === i ? 'border-blue-500 ring-4 ring-blue-200' : 'border-blue-200'}`}>
+                                                    <div className="flex flex-col gap-3">
+                                                        <div className="flex-1">
+                                                            {/* 添加图片 */}
+                                                            <div className="image-container mx-auto mb-3">
+                                                                <img 
+                                                                    src={w.img} 
+                                                                    alt={w.ch} 
+                                                                    className="word-image"
+                                                                    onError={(e) => {
+                                                                        e.target.src = 'https://img.icons8.com/color/96/000000/image.png';
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                            
+                                                            <div className="text-2xl md:text-3xl font-bold text-blue-700 mb-2 text-center">{w.ch}</div>
+                                                            <div className="text-base md:text-lg text-orange-500 italic mb-3 text-center">📢 {w.py}</div>
+                                                            
+                                                            <div className="bg-pink-50 p-3 rounded-lg mb-2 border border-pink-200">
+                                                                <div className="text-xl md:text-2xl font-bold text-pink-600 mb-1 arabic-text text-center" dir="rtl">{w.ar}</div>
+                                                                <div className="text-base md:text-lg text-pink-500 italic text-center">🔊 {w.arp}</div>
+                                                            </div>
+                                                            
+                                                            <div className="bg-teal-50 p-3 rounded-lg border border-teal-200">
+                                                                <div className="text-xl md:text-2xl font-bold text-teal-600 text-center">{w.en}</div>
+                                                            </div>
+                                                        </div>
+                                                        
+                                                        <button 
+                                                            onClick={(e) => { 
+                                                                e.stopPropagation(); 
+                                                                speakWord(w);
+                                                            }} 
+                                                            className="w-full p-2 bg-gradient-to-r from-purple-500 to-pink-500 text-white rounded-lg text-sm flex items-center justify-center"
+                                                            disabled={isLoading}
+                                                        >
+                                                            {isLoading ? (
+                                                                <span className="flex items-center">
+                                                                    <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                                                    </svg>
+                                                                    播放中...
+                                                                </span>
+                                                            ) : (
+                                                                '🔊 播放发音 (中文→阿拉伯语→英语)'
+                                                            )}
+                                                        </button>
+                                                    </div>
+
+                                                    {sel === i && (
+                                                        <div className="mt-4 pt-4 border-t-2 border-blue-200 space-y-3 bg-blue-50 p-3 rounded-lg fade-in">
+                                                            <div className="text-center font-bold text-blue-800 mb-2">📖 详细发音指南</div>
+                                                            
+                                                            <div className="space-y-2">
+                                                                <div className="bg-white p-3 rounded-lg">
+                                                                    <div className="font-bold text-gray-700 text-sm mb-1">中文拼音:</div>
+                                                                    <div className="text-2xl font-bold text-orange-600">{w.py}</div>
+                                                                </div>
+                                                                
+                                                                <div className="bg-white p-3 rounded-lg">
+                                                                    <div className="font-bold text-gray-700 text-sm mb-1">阿拉伯语发音:</div>
+                                                                    <div className="text-2xl font-bold text-pink-600 italic">{w.arp}</div>
+                                                                </div>
+                                                                
+                                                                <div className="bg-white p-3 rounded-lg">
+                                                                    <div className="font-bold text-gray-700 text-sm mb-1">英语:</div>
+                                                                    <div className="text-2xl font-bold text-teal-600">{w.en}</div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {page === 'game' && renderGame()}
+
+                                {page === 'story' && renderStory()}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<ArabicEnglishApp />, document.getElementById('root'));
+    </script>
+</body>
+</html>
